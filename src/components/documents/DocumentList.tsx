@@ -47,9 +47,17 @@ export function DocumentList({
                   {doc.title}
                 </p>
                 <p className="truncate text-xs text-slate-500">
-                  {doc.file_name} · {doc.char_count.toLocaleString("nl-NL")}{" "}
-                  tekens
+                  {doc.file_name} ·{" "}
+                  {typeof doc.chunk_count === "number"
+                    ? `${doc.chunk_count} passages · `
+                    : ""}
+                  {doc.char_count.toLocaleString("nl-NL")} tekens
                 </p>
+                {doc.status === "fout" && (
+                  <p className="mt-0.5 text-[11px] text-rose-600">
+                    Verwerking mislukt — verwijder dit bestand en upload het opnieuw.
+                  </p>
+                )}
               </div>
             </div>
 

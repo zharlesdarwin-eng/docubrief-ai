@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useRef } from "react";
-import { BookOpen, FileText } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { BookOpen, Check, Copy, FileText } from "lucide-react";
 import type { CitationItem } from "@/types/database";
 
 interface CitationDrawerProps {
@@ -16,6 +16,30 @@ export function CitationDrawer({
   onSelectCitation,
 }: CitationDrawerProps) {
   const cardRefs = useRef<Map<string, HTMLDivElement>>(new Map());
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  async function handleCopyCitation(
+    event: React.MouseEvent<HTMLButtonElement>,
+    citation: CitationItem
+  ) {
+    event.stopPropagation();
+    const sourceLine = citation.sectionLabel
+      ? `— Bron: ${citation.documentTitle} (Sectie: ${citation.sectionLabel})`
+      : `— Bron: ${citation.documentTitle}`;
+    const formatted = `"${citation.excerpt}"\n${sourceLine}`;
+
+    try {
+      await navigator.clipboard.writeText(formatted);
+      setCopiedId(citation.chunkId);
+      setTimeout(() => {
+        setCopiedId((current) =>
+          current === citation.chunkId ? null : current
+        );
+      }, 2000);
+    } catch {
+      // Klembord niet beschikbaar in deze context
+    }
+  }
 
   useEffect(() => {
     if (!activeCitationId) {
@@ -88,6 +112,26 @@ export function CitationDrawer({
                 <p className="mt-2 whitespace-pre-wrap rounded-md border border-slate-100 bg-white p-2.5 leading-relaxed text-slate-700">
                   {citation.excerpt}
                 </p>
+
+                <div className="mt-2 flex justify-end">
+                  <button
+                    type="button"
+                    onClick={(event) => void handleCopyCitation(event, citation)}
+                    className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-600 transition hover:border-slate-900 hover:text-slate-900"
+                  >
+                    {copiedId === citation.chunkId ? (
+                      <>
+                        <Check className="h-3 w-3 text-emerald-600" />
+                        Gekopieerd
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3 w-3" />
+                        Kopieer citaat
+                      </>
+                    )}
+                  </button>
+                </div>
               </div>
             );
           })

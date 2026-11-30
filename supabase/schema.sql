@@ -24,6 +24,7 @@ CREATE TABLE document_chunks (
   chunk_index INT NOT NULL,
   section_label TEXT,
   content TEXT NOT NULL,
+  content_tsv TSVECTOR GENERATED ALWAYS AS (to_tsvector('dutch', content)) STORED,
   embedding VECTOR(1536) NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   UNIQUE (document_id, chunk_index)
@@ -33,6 +34,11 @@ CREATE TABLE document_chunks (
 CREATE INDEX document_chunks_embedding_idx
   ON document_chunks
   USING hnsw (embedding vector_cosine_ops);
+
+-- GIN-index voor Nederlandse full-text search
+CREATE INDEX document_chunks_tsv_idx
+  ON document_chunks
+  USING GIN (content_tsv);
 
 -- 3. Chat-sessies
 CREATE TABLE chat_sessions (
@@ -84,12 +90,13 @@ CREATE POLICY "Users manage own chat messages"
 CREATE POLICY "Users read own usage"
   ON daily_usage FOR SELECT USING (user_id = auth.uid());
 
--- RPC functie voor vector similarity search binnen eigen documenten
+-- RPC functie voor hybride search (vector similarity + full-text RRF) binnen eigen documenten
 CREATE OR REPLACE FUNCTION match_document_chunks (
   query_embedding VECTOR(1536),
   match_threshold FLOAT DEFAULT 0.45,
   match_count INT DEFAULT 6,
-  filter_document_ids UUID[] DEFAULT NULL
+  filter_document_ids UUID[] DEFAULT NULL,
+  query_text TEXT DEFAULT NULL
 )
 RETURNS TABLE (
   id UUID,
@@ -102,20 +109,53 @@ RETURNS TABLE (
 )
 LANGUAGE sql STABLE
 AS $$
+  WITH vector_matches AS (
+    SELECT
+      dc.id,
+      dc.document_id,
+      d.title AS document_title,
+      dc.chunk_index,
+      dc.section_label,
+      dc.content,
+      1 - (dc.embedding <=> query_embedding) AS similarity,
+      ROW_NUMBER() OVER (ORDER BY dc.embedding <=> query_embedding) AS vec_rank
+    FROM document_chunks dc
+    JOIN documents d ON d.id = dc.document_id
+    WHERE dc.user_id = auth.uid()
+      AND d.status = 'gereed'
+      AND (filter_document_ids IS NULL OR dc.document_id = ANY(filter_document_ids))
+      AND 1 - (dc.embedding <=> query_embedding) > match_threshold
+    ORDER BY dc.embedding <=> query_embedding
+    LIMIT match_count * 2
+  ),
+  fts_matches AS (
+    SELECT
+      dc.id,
+      ROW_NUMBER() OVER (
+        ORDER BY ts_rank_cd(dc.content_tsv, websearch_to_tsquery('dutch', query_text)) DESC
+      ) AS fts_rank
+    FROM document_chunks dc
+    JOIN documents d ON d.id = dc.document_id
+    WHERE query_text IS NOT NULL
+      AND length(trim(query_text)) > 0
+      AND dc.user_id = auth.uid()
+      AND d.status = 'gereed'
+      AND (filter_document_ids IS NULL OR dc.document_id = ANY(filter_document_ids))
+      AND dc.content_tsv @@ websearch_to_tsquery('dutch', query_text)
+    LIMIT match_count * 2
+  )
   SELECT
-    dc.id,
-    dc.document_id,
-    d.title AS document_title,
-    dc.chunk_index,
-    dc.section_label,
-    dc.content,
-    1 - (dc.embedding <=> query_embedding) AS similarity
-  FROM document_chunks dc
-  JOIN documents d ON d.id = dc.document_id
-  WHERE dc.user_id = auth.uid()
-    AND d.status = 'gereed'
-    AND (filter_document_ids IS NULL OR dc.document_id = ANY(filter_document_ids))
-    AND 1 - (dc.embedding <=> query_embedding) > match_threshold
-  ORDER BY dc.embedding <=> query_embedding
+    vm.id,
+    vm.document_id,
+    vm.document_title,
+    vm.chunk_index,
+    vm.section_label,
+    vm.content,
+    vm.similarity
+  FROM vector_matches vm
+  LEFT JOIN fts_matches fm ON fm.id = vm.id
+  ORDER BY
+    (1.0 / (60 + vm.vec_rank)) + COALESCE(1.0 / (60 + fm.fts_rank), 0.0) DESC,
+    vm.similarity DESC
   LIMIT match_count;
 $$;

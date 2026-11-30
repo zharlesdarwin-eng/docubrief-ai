@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { BookOpen, Loader2, Send, Sparkles } from "lucide-react";
+import { BookOpen, Download, Loader2, Send, Sparkles } from "lucide-react";
 import type { ChatMessage, CitationItem } from "@/types/database";
 
 const STARTER_PROMPTS = [
@@ -213,6 +213,54 @@ export function ChatInterface({
     void sendQuestion(input);
   }
 
+  function handleExportMarkdown() {
+    if (messages.length === 0) {
+      return;
+    }
+
+    const lines: string[] = [
+      `# ${sessionTitle}`,
+      `Geëxporteerd op: ${new Date().toLocaleString("nl-NL")}`,
+      "",
+    ];
+
+    for (const msg of messages) {
+      if (msg.role === "user") {
+        lines.push(`## Vraag`, "", msg.content, "");
+      } else {
+        lines.push(`## Antwoord`, "", msg.content, "");
+        if (msg.citations_json.length > 0) {
+          lines.push("### Gebruikte bronnen");
+          msg.citations_json.forEach((cit, idx) => {
+            const section = cit.sectionLabel ? ` — ${cit.sectionLabel}` : "";
+            lines.push(
+              `- **[Bron ${idx + 1}]** ${cit.documentTitle}${section} (${Math.round(
+                cit.similarity * 100
+              )}% match)`
+            );
+          });
+          lines.push("");
+        }
+      }
+    }
+
+    const blob = new Blob([lines.join("\n")], {
+      type: "text/markdown;charset=utf-8",
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    const safeName = sessionTitle
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/gi, "-")
+      .replace(/^-|-$/g, "");
+    link.href = url;
+    link.download = `${safeName || "intake-analyse"}.md`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  }
+
   return (
     <div className="flex h-full flex-col rounded-xl border border-slate-200 bg-white">
       <div className="border-b border-slate-200 px-4 py-3">
@@ -220,9 +268,20 @@ export function ChatInterface({
           <h2 className="truncate text-sm font-semibold text-slate-900">
             {sessionTitle}
           </h2>
-          <span className="shrink-0 text-[11px] text-slate-500">
-            {activeDocumentIds.length} document(en) actief
-          </span>
+          <div className="flex shrink-0 items-center gap-2">
+            <span className="text-[11px] text-slate-500">
+              {activeDocumentIds.length} document(en) actief
+            </span>
+            <button
+              type="button"
+              onClick={handleExportMarkdown}
+              disabled={messages.length === 0}
+              className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 transition hover:border-slate-900 disabled:opacity-40"
+            >
+              <Download className="h-3 w-3" />
+              Exporteer (.md)
+            </button>
+          </div>
         </div>
 
         <div className="mt-2.5 flex flex-wrap gap-1.5">

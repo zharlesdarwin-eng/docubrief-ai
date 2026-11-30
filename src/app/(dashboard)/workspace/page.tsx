@@ -7,10 +7,21 @@ export default async function WorkspacePage() {
   const supabase = await createClient();
   const { data } = await supabase
     .from("documents")
-    .select("id, user_id, title, file_name, mime_type, char_count, status, created_at")
+    .select(
+      "id, user_id, title, file_name, mime_type, char_count, status, created_at, document_chunks(count)"
+    )
     .order("created_at", { ascending: false });
 
-  const documents = (data ?? []) as DocumentRecord[];
+  type DocumentWithCountRow = DocumentRecord & {
+    document_chunks?: { count: number }[];
+  };
+
+  const documents: DocumentRecord[] = ((data ?? []) as DocumentWithCountRow[]).map(
+    ({ document_chunks, ...doc }) => ({
+      ...doc,
+      chunk_count: document_chunks?.[0]?.count ?? 0,
+    })
+  );
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">

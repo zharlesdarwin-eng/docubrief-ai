@@ -31,6 +31,17 @@ function encodeCitationsHeader(citations: CitationItem[]): string {
   return Buffer.from(JSON.stringify(citations), "utf-8").toString("base64");
 }
 
+function buildAutoSessionTitle(question: string): string {
+  const cleaned = question.replace(/\s+/g, " ").trim();
+  if (cleaned.length <= 55) {
+    return cleaned;
+  }
+  const truncated = cleaned.slice(0, 55);
+  const lastSpace = truncated.lastIndexOf(" ");
+  const base = lastSpace > 20 ? truncated.slice(0, lastSpace) : truncated;
+  return `${base}...`;
+}
+
 export async function POST(request: Request) {
   const supabase = await createClient();
   const {
@@ -68,7 +79,7 @@ export async function POST(request: Request) {
   // Verifieer dat de chat-sessie bestaat en van de ingelogde gebruiker is
   const { data: sessionRow, error: sessionError } = await supabase
     .from("chat_sessions")
-    .select("id")
+    .select("id, title")
     .eq("id", sessionId)
     .eq("user_id", user.id)
     .maybeSingle();
@@ -131,6 +142,18 @@ export async function POST(request: Request) {
       { error: "Kon gebruikersbericht niet opslaan." },
       { status: 500 }
     );
+  }
+
+  // Werk standaard sessietitel automatisch bij na de eerste vraag (0 extra LLM-kosten)
+  if (
+    historyMessages.length === 0 &&
+    sessionRow.title === "Nieuwe intake-analyse"
+  ) {
+    await supabase
+      .from("chat_sessions")
+      .update({ title: buildAutoSessionTitle(message) })
+      .eq("id", sessionId)
+      .eq("user_id", user.id);
   }
 
   try {

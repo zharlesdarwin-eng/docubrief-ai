@@ -19,6 +19,7 @@ export interface DocumentRecord {
   file_name: string;
   mime_type: string;
   char_count: number;
+  chunk_count?: number;
   status: DocumentStatus;
   created_at: string;
 }

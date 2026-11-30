@@ -36,6 +36,7 @@ export async function retrieveRelevantChunks(
     match_threshold: options.matchThreshold ?? 0.45,
     match_count: options.matchCount ?? 6,
     filter_document_ids: filterDocumentIds,
+    query_text: query,
   });
 
   if (error) {
