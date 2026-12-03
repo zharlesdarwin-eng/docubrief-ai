@@ -10,9 +10,15 @@ interface DocumentListProps {
 }
 
 const STATUS_BADGE_CLASSES: Record<DocumentRecord["status"], string> = {
-  verwerken: "border-amber-200 bg-amber-50 text-amber-700",
-  gereed: "border-emerald-200 bg-emerald-50 text-emerald-700",
+  verwerken: "border-amber-200 bg-[#FFFBEB] text-[#B45309]",
+  gereed: "border-indigo-200 bg-[#EEF2FF] text-[#3730A3]",
   fout: "border-rose-200 bg-rose-50 text-rose-700",
+};
+
+const STATUS_LABELS: Record<DocumentRecord["status"], string> = {
+  verwerken: "Bezig",
+  gereed: "Geïndexeerd",
+  fout: "Fout",
 };
 
 export function DocumentList({
@@ -46,7 +52,7 @@ export function DocumentList({
                 <p className="truncate text-sm font-medium text-slate-900">
                   {doc.title}
                 </p>
-                <p className="truncate text-xs text-slate-500">
+                <p className="truncate text-xs text-slate-600 tabular-nums">
                   {doc.file_name} ·{" "}
                   {typeof doc.chunk_count === "number"
                     ? `${doc.chunk_count} passages · `
@@ -63,11 +69,11 @@ export function DocumentList({
 
             <div className="flex items-center gap-3">
               <span
-                className={`rounded-full border px-2.5 py-0.5 text-xs font-medium capitalize ${
+                className={`rounded-lg border px-2.5 py-0.5 text-xs font-medium ${
                   STATUS_BADGE_CLASSES[doc.status]
                 }`}
               >
-                {doc.status}
+                {STATUS_LABELS[doc.status]}
               </span>
               {onDelete && (
                 <button

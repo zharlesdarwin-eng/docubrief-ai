@@ -36,47 +36,27 @@ export async function checkAndIncrementDailyUsage(
   limit: number = DEFAULT_DAILY_CHAT_LIMIT
 ): Promise<DailyUsageCheckResult> {
   const admin = createAdminClient();
-  const today = new Date().toISOString().slice(0, 10);
 
-  const { data: existing, error: selectError } = await admin
-    .from("daily_usage")
-    .select("request_count")
-    .eq("user_id", userId)
-    .eq("usage_date", today)
-    .maybeSingle();
+  const { data, error } = await admin.rpc("increment_daily_usage", {
+    p_user_id: userId,
+    p_limit: limit,
+  });
 
-  if (selectError) {
-    throw new Error(`Kon daglimiet niet ophalen: ${selectError.message}`);
+  if (error) {
+    throw new Error(`Kon daglimiet niet bijwerken: ${error.message}`);
   }
 
-  const currentCount = existing?.request_count ?? 0;
+  const row = (Array.isArray(data) ? data[0] : data) as
+    | { allowed: boolean; used: number; daily_limit: number }
+    | undefined;
 
-  if (currentCount >= limit) {
-    return {
-      allowed: false,
-      used: currentCount,
-      limit,
-    };
-  }
-
-  const nextCount = currentCount + 1;
-
-  const { error: upsertError } = await admin.from("daily_usage").upsert(
-    {
-      user_id: userId,
-      usage_date: today,
-      request_count: nextCount,
-    },
-    { onConflict: "user_id,usage_date" }
-  );
-
-  if (upsertError) {
-    throw new Error(`Kon daglimiet niet bijwerken: ${upsertError.message}`);
+  if (!row) {
+    throw new Error("Onverwacht leeg antwoord bij controleren van daglimiet.");
   }
 
   return {
-    allowed: true,
-    used: nextCount,
-    limit,
+    allowed: row.allowed,
+    used: row.used,
+    limit: row.daily_limit,
   };
 }

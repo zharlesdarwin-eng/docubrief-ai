@@ -3,10 +3,24 @@
 :root {
   --background: #f8fafc;
   --foreground: #0f172a;
+  --panel: #ffffff;
+  --border: #e2e8f0;
+  --muted: #475569;
+  --accent: #1d4ed8;
+  --accent-strong: #3730a3;
+  --verified-bg: #eef2ff;
+  --verified-text: #3730a3;
+  --trust-warn-bg: #fffbeb;
+  --trust-warn-text: #b45309;
+  --trust-warn-border: #fde68a;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-sans), system-ui, -apple-system, sans-serif;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
 }

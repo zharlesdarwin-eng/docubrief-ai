@@ -159,3 +159,38 @@ AS $$
     vm.similarity DESC
   LIMIT match_count;
 $$;
+
+-- Atomaire rate-limit functie voor dagelijkse chatvragen
+CREATE OR REPLACE FUNCTION increment_daily_usage (
+  p_user_id UUID,
+  p_limit INT DEFAULT 25
+)
+RETURNS TABLE (
+  allowed BOOLEAN,
+  used INT,
+  daily_limit INT
+)
+LANGUAGE plpgsql
+SECURITY DEFINER
+AS $$
+DECLARE
+  v_count INT;
+BEGIN
+  INSERT INTO daily_usage (user_id, usage_date, request_count)
+  VALUES (p_user_id, CURRENT_DATE, 1)
+  ON CONFLICT (user_id, usage_date) DO UPDATE
+    SET request_count = daily_usage.request_count + 1
+    WHERE daily_usage.request_count < p_limit
+  RETURNING daily_usage.request_count INTO v_count;
+
+  IF v_count IS NULL THEN
+    SELECT request_count INTO v_count
+    FROM daily_usage
+    WHERE user_id = p_user_id AND usage_date = CURRENT_DATE;
+
+    RETURN QUERY SELECT FALSE, COALESCE(v_count, p_limit), p_limit;
+  ELSE
+    RETURN QUERY SELECT TRUE, v_count, p_limit;
+  END IF;
+END;
+$$;

@@ -1,6 +1,12 @@
-import { notFound } from "next/navigation";
+import { cookies } from "next/headers";
+import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { WorkspaceSessionClient } from "@/components/chat/WorkspaceSessionClient";
+import {
+  hasSupabasePublicEnv,
+  LOCAL_DEMO_DOCUMENTS,
+  LOCAL_DEMO_SESSION,
+} from "@/lib/demo/localDemo";
 import type {
   ChatMessage,
   ChatSession,
@@ -16,6 +22,25 @@ export default async function WorkspaceSessionPage({
   params,
 }: WorkspaceSessionPageProps) {
   const { sessionId } = await params;
+
+  if (!hasSupabasePublicEnv()) {
+    const cookieStore = await cookies();
+    const isLocalDemo = cookieStore.get("docubrief_local_demo")?.value === "1";
+    if (!isLocalDemo) {
+      redirect("/login");
+    }
+
+    return (
+      <WorkspaceSessionClient
+        session={{ ...LOCAL_DEMO_SESSION, id: sessionId }}
+        sessions={[{ ...LOCAL_DEMO_SESSION, id: sessionId }]}
+        documents={LOCAL_DEMO_DOCUMENTS}
+        initialMessages={[]}
+        initialCitations={[]}
+      />
+    );
+  }
+
   const supabase = await createClient();
 
   const [

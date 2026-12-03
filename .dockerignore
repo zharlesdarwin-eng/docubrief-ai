@@ -1,0 +1,11 @@
+node_modules
+.next
+.git
+.gitignore
+.env*
+!.env.example
+*.log
+npm-debug.log*
+.vercel
+README.md
+DESIGN_SPEC.md

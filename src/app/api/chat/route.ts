@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { cookies } from "next/headers";
 import { streamText } from "ai";
 import { openai } from "@ai-sdk/openai";
 import { google } from "@ai-sdk/google";
@@ -9,6 +10,10 @@ import {
   NO_SOURCES_FOUND_MESSAGE,
   retrieveGroundedContext,
 } from "@/lib/ai/retrieval";
+import {
+  buildLocalDemoAnswer,
+  hasSupabasePublicEnv,
+} from "@/lib/demo/localDemo";
 import type { ChatMessage, CitationItem } from "@/types/database";
 
 function getChatModel() {
@@ -43,6 +48,38 @@ function buildAutoSessionTitle(question: string): string {
 }
 
 export async function POST(request: Request) {
+  if (!hasSupabasePublicEnv()) {
+    const cookieStore = await cookies();
+    const isLocalDemo = cookieStore.get("docubrief_local_demo")?.value === "1";
+    if (!isLocalDemo) {
+      return NextResponse.json(
+        { error: "Je moet ingelogd zijn om vragen te stellen." },
+        { status: 401 }
+      );
+    }
+
+    const body = (await request.json().catch(() => ({}))) as {
+      message?: string;
+    };
+    const question =
+      typeof body.message === "string" ? body.message.trim() : "";
+    if (!question) {
+      return NextResponse.json(
+        { error: "Stel eerst een vraag." },
+        { status: 400 }
+      );
+    }
+
+    const demo = buildLocalDemoAnswer(question);
+    return new Response(demo.text, {
+      status: 200,
+      headers: {
+        "Content-Type": "text/plain; charset=utf-8",
+        "X-DocuBrief-Citations": encodeCitationsHeader(demo.citations),
+      },
+    });
+  }
+
   const supabase = await createClient();
   const {
     data: { user },

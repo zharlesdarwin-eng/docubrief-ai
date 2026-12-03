@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
+import { cookies } from "next/headers";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
+import {
+  hasSupabasePublicEnv,
+  LOCAL_DEMO_SESSION,
+} from "@/lib/demo/localDemo";
 import type { ChatSession } from "@/types/database";
 
 const createSessionSchema = z.object({
@@ -13,6 +18,19 @@ const createSessionSchema = z.object({
 });
 
 export async function POST(request: Request) {
+  if (!hasSupabasePublicEnv()) {
+    const cookieStore = await cookies();
+    const isLocalDemo = cookieStore.get("docubrief_local_demo")?.value === "1";
+    if (!isLocalDemo) {
+      return NextResponse.json(
+        { error: "Je moet ingelogd zijn om een sessie te starten." },
+        { status: 401 }
+      );
+    }
+
+    return NextResponse.json({ session: LOCAL_DEMO_SESSION }, { status: 201 });
+  }
+
   const supabase = await createClient();
   const {
     data: { user },

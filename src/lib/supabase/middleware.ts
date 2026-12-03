@@ -8,10 +8,17 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
 
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const isLocalDemo = request.cookies.get("docubrief_local_demo")?.value === "1";
 
   if (!url || !anonKey) {
-    // Als omgevingsvariabelen ontbreken in een vroege setup, blokkeer /workspace alsnog.
-    if (request.nextUrl.pathname.startsWith("/workspace")) {
+    if (isLocalDemo && request.nextUrl.pathname === "/login") {
+      const workspaceUrl = request.nextUrl.clone();
+      workspaceUrl.pathname = "/workspace";
+      workspaceUrl.search = "";
+      return NextResponse.redirect(workspaceUrl);
+    }
+    // Als omgevingsvariabelen ontbreken in een vroege setup, blokkeer /workspace tenzij lokale demo actief is.
+    if (!isLocalDemo && request.nextUrl.pathname.startsWith("/workspace")) {
       const loginUrl = request.nextUrl.clone();
       loginUrl.pathname = "/login";
       return NextResponse.redirect(loginUrl);

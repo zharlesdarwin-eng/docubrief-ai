@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { FileText } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
@@ -13,41 +14,60 @@ export default async function DashboardLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const hasSupabaseEnv =
+    Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL) &&
+    Boolean(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
+  const cookieStore = await cookies();
+  const isLocalDemo = cookieStore.get("docubrief_local_demo")?.value === "1";
 
-  if (!user) {
-    redirect("/login");
+  let userEmail = "demo@docubrief.nl";
+  let sessions: ChatSession[] = [];
+  let usedCount = 0;
+
+  if (!hasSupabaseEnv) {
+    if (!isLocalDemo) {
+      redirect("/login");
+    }
+  } else {
+    const supabase = await createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+
+    if (!user) {
+      redirect("/login");
+    }
+
+    userEmail = user.email ?? "demo@docubrief.nl";
+    const today = new Date().toISOString().slice(0, 10);
+
+    const [{ data: sessionsData }, { data: usageData }] = await Promise.all([
+      supabase
+        .from("chat_sessions")
+        .select("id, user_id, title, created_at")
+        .order("created_at", { ascending: false })
+        .limit(20),
+      supabase
+        .from("daily_usage")
+        .select("request_count")
+        .eq("usage_date", today)
+        .maybeSingle(),
+    ]);
+
+    sessions = (sessionsData ?? []) as ChatSession[];
+    usedCount = usageData?.request_count ?? 0;
   }
 
-  const today = new Date().toISOString().slice(0, 10);
-
-  const [{ data: sessionsData }, { data: usageData }] = await Promise.all([
-    supabase
-      .from("chat_sessions")
-      .select("id, user_id, title, created_at")
-      .order("created_at", { ascending: false })
-      .limit(20),
-    supabase
-      .from("daily_usage")
-      .select("request_count")
-      .eq("usage_date", today)
-      .maybeSingle(),
-  ]);
-
-  const sessions = (sessionsData ?? []) as ChatSession[];
-  const usedCount = usageData?.request_count ?? 0;
-
   return (
-    <div className="flex min-h-screen bg-slate-50">
-      <aside className="flex w-72 shrink-0 flex-col border-r border-slate-200 bg-white p-4">
+    <div className="flex min-h-screen bg-[#F8FAFC] text-[#0F172A]">
+      <aside className="hidden w-72 shrink-0 flex-col border-r border-slate-200 bg-white p-4 md:flex">
         <Link
           href="/workspace"
-          className="flex items-center gap-2 px-2 py-1 text-base font-semibold text-slate-900"
+          className="flex items-center gap-2 px-2 py-1 text-base font-semibold tracking-tight text-[#0F172A]"
         >
-          <FileText className="h-5 w-5" />
+          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#EEF2FF] text-[#3730A3]">
+            <FileText className="h-4 w-4" />
+          </span>
           DocuBrief AI
         </Link>
 
@@ -79,7 +99,7 @@ export default async function DashboardLayout({
 
         <div className="mt-4 space-y-3 border-t border-slate-200 pt-4">
           <UsageBadge used={usedCount} limit={DEFAULT_DAILY_LIMIT} />
-          <p className="truncate px-1 text-xs text-slate-500">{user.email}</p>
+          <p className="truncate px-1 text-xs text-slate-500">{userEmail}</p>
         </div>
       </aside>
 
